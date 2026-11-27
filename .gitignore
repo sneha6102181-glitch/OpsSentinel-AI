@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+ops_sentinel.db
+ops_sentinel.log
+.env

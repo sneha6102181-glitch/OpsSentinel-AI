@@ -27,3 +27,15 @@ jobs:
 
       - name: Run automated tests
         run: python -m pytest -v
+              - name: Build Docker image
+        run: docker build -t opssentinel-ai:${{ github.sha }} .
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: opssentinel-ai:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH

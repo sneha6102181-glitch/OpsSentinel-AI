@@ -2,6 +2,7 @@
 from prometheus_fastapi_instrumentator import Instrumentator
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import (
     initialize_database,
@@ -18,7 +19,13 @@ from app.recovery import request_recovery, approve_recovery
 
 
 app = FastAPI(title="OpsSentinel AI")
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 Instrumentator().instrument(app).expose(app)
 
 service_state = "healthy"

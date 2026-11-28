@@ -25,3 +25,14 @@ def log_event(event, service, severity, description):
     }
 
     logger.info(json.dumps(log_data))
+def log_recovery(incident_id, approved_by, action, status):
+    log_data = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "event": "RECOVERY_AUDIT",
+        "incident_id": incident_id,
+        "approved_by": approved_by,
+        "action": action,
+        "status": status
+    }
+
+    logger.info(json.dumps(log_data))

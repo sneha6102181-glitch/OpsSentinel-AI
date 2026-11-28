@@ -1,4 +1,5 @@
 
+from prometheus_fastapi_instrumentator import Instrumentator
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 
@@ -11,10 +12,14 @@ from app.database import (
     get_all_incidents
 )
 
-from app.logger import log_event
+from app.logger import log_event, log_recovery
+from app.investigator import investigate_incident
+from app.recovery import request_recovery, approve_recovery
 
 
 app = FastAPI(title="OpsSentinel AI")
+
+Instrumentator().instrument(app).expose(app)
 
 service_state = "healthy"
 
@@ -33,7 +38,7 @@ def home():
 @app.get("/health")
 def health():
     return {
-        "status": "healthy"
+        "status": service_state
     }
 
 
@@ -61,7 +66,6 @@ def simulate_failure(state: str) -> dict[str, str]:
 
     active_incident = get_active_incident()
 
-    # Handle service recovery
     if state == "healthy":
 
         if active_incident:
@@ -77,13 +81,10 @@ def simulate_failure(state: str) -> dict[str, str]:
                 "Service recovered successfully"
             )
 
-    # Handle service failure
     else:
         severity = "high" if state == "down" else "medium"
-
         description = f"Service is currently {state}"
 
-        # Update existing incident
         if active_incident:
             update_incident(
                 active_incident["incident_id"],
@@ -98,7 +99,6 @@ def simulate_failure(state: str) -> dict[str, str]:
                 description
             )
 
-        # Create new incident
         else:
             create_incident(
                 "OpsSentinel Demo Service",
@@ -129,3 +129,79 @@ def get_incidents():
         "total_incidents": len(all_incidents),
         "incidents": all_incidents
     }
+
+
+@app.get("/investigate")
+def investigate():
+    active_incident = get_active_incident()
+
+    if not active_incident:
+        return {
+            "message": "No active incidents to investigate"
+        }
+
+    analysis = investigate_incident(active_incident)
+
+    return {
+        "incident_id": active_incident["incident_id"],
+        "service": active_incident["service"],
+        "analysis": analysis
+    }
+
+
+@app.post("/recovery/request")
+def recovery_request():
+    active_incident = get_active_incident()
+
+    result = request_recovery(active_incident)
+
+    return result
+
+
+@app.post("/recovery/approve/{incident_id}")
+def recovery_approve(
+    incident_id: int,
+    approved: bool,
+    approved_by: str
+):
+    global service_state
+
+    incident = get_active_incident()
+
+    if not incident or incident["incident_id"] != incident_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Active incident not found"
+        )
+
+    result = approve_recovery(incident_id, approved)
+
+    if result["status"] != "approved":
+        return result
+
+    # Controlled simulated recovery
+    service_state = "healthy"
+
+    resolve_incident(
+        incident_id,
+        datetime.now(timezone.utc).isoformat()
+    )
+
+    log_event(
+        "RECOVERY_EXECUTED",
+        incident["service"],
+        "approved",
+        "Service recovered after human approval"
+    )
+
+    log_recovery(
+        incident_id,
+        approved_by,
+        "restart_service",
+        "completed"
+    )
+
+    result["recovery_status"] = "completed"
+    result["service_status"] = service_state
+
+    return result
